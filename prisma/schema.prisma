@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ───────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  image     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tasks            Task[]
+  pomodoroSessions PomodoroSession[]
+  settings         UserSettings?
+  tags             Tag[]
+}
+
+model UserSettings {
+  id                   String  @id @default(cuid())
+  userId               String  @unique
+  user                 User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  focusDuration        Int     @default(25)
+  shortBreakDuration   Int     @default(5)
+  longBreakDuration    Int     @default(15)
+  longBreakInterval    Int     @default(4)
+  dailyPomodoroGoal    Int     @default(8)
+  soundEnabled         Boolean @default(true)
+  notificationsEnabled Boolean @default(true)
+  theme                String  @default("system")
+  productiveDayStart   String  @default("09:00")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Tasks ───────────────────────────────────────────────
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  ON_HOLD
+  DONE
+}
+
+model Task {
+  id                  String     @id @default(cuid())
+  title               String
+  description         String?
+  status              TaskStatus @default(BACKLOG)
+  priority            Priority   @default(MEDIUM)
+  progress            Int        @default(0)
+  dueDate             DateTime?
+  estimatedPomodoros  Int        @default(1)
+  completedPomodoros  Int        @default(0)
+  totalFocusedMinutes Int        @default(0)
+  kanbanOrder         Int        @default(0)
+  completedAt         DateTime?
+  notes               String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  subtasks         Subtask[]
+  pomodoroSessions PomodoroSession[]
+  taskTags         TaskTag[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, dueDate])
+  @@index([userId, createdAt])
+}
+
+model Subtask {
+  id        String  @id @default(cuid())
+  title     String
+  completed Boolean @default(false)
+  order     Int     @default(0)
+
+  taskId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Tags ────────────────────────────────────────────────
+
+model Tag {
+  id    String @id @default(cuid())
+  name  String
+  color String @default("#6366f1")
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  taskTags TaskTag[]
+
+  createdAt DateTime @default(now())
+
+  @@unique([name, userId])
+}
+
+model TaskTag {
+  taskId String
+  tagId  String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, tagId])
+}
+
+// ─── Pomodoro Sessions ───────────────────────────────────
+
+enum SessionType {
+  FOCUS
+  SHORT_BREAK
+  LONG_BREAK
+}
+
+model PomodoroSession {
+  id        String      @id @default(cuid())
+  type      SessionType @default(FOCUS)
+  duration  Int
+  startedAt DateTime    @default(now())
+  endedAt   DateTime?
+  completed Boolean     @default(false)
+
+  taskId String?
+  task   Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([taskId])
+}
